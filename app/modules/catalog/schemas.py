@@ -189,6 +189,8 @@ class ProductUpdate(BaseModel):
     height: Decimal | None = Field(default=None, ge=0)
     width: Decimal | None = Field(default=None, ge=0)
     depth: Decimal | None = Field(default=None, ge=0)
+    # "active" reactivates (its category must be active); "inactive" = same as DELETE
+    status: RecordStatus | None = None
 
 
 class ProductRead(ORMModel):

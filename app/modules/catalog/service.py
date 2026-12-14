@@ -277,6 +277,17 @@ def update_product(db: Session, product: Product, data: ProductUpdate) -> Produc
         if value is not None:
             setattr(product, field, value)
 
+    if data.status == RecordStatus.ACTIVE and product.status != RecordStatus.ACTIVE:
+        # an inactive category never holds active products (see _ensure_no_active_products)
+        category = db.get(Category, product.category_id)
+        if category is None or category.status != RecordStatus.ACTIVE:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Category is inactive — reactivate it or move the product to an active category",
+            )
+    if data.status is not None:
+        product.status = data.status
+
     try:
         db.commit()
     except IntegrityError as exc:

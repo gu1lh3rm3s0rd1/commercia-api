@@ -139,6 +139,57 @@ def test_product_full_flow(client, admin_headers):
     assert delete_resp.json()["status"] == "inactive"
 
 
+def test_product_status_can_be_toggled_via_patch(client, admin_headers):
+    filial_id = _admin_filial_id(client, admin_headers)
+    department_id = _create_department(client, admin_headers)
+    category_id = _create_category(client, admin_headers, filial_id, department_id)
+    product_id = client.post(
+        f"/api/v1/catalog/products?filial_id={filial_id}",
+        json={"sku": _unique("SKU"), "name": "Produto status", "category_id": category_id},
+        headers=admin_headers,
+    ).json()["id"]
+    url = f"/api/v1/catalog/products/{product_id}"
+
+    off = client.patch(url, json={"status": "inactive"}, headers=admin_headers)
+    assert off.status_code == 200 and off.json()["status"] == "inactive"
+
+    on = client.patch(url, json={"status": "active"}, headers=admin_headers)
+    assert on.status_code == 200 and on.json()["status"] == "active"
+    assert client.get(url, headers=admin_headers).json()["status"] == "active"
+
+    # reactivating after a DELETE works the same way
+    client.delete(url, headers=admin_headers)
+    again = client.patch(url, json={"status": "active", "name": "Produto status B"}, headers=admin_headers)
+    assert again.status_code == 200
+    assert again.json()["status"] == "active" and again.json()["name"] == "Produto status B"
+
+
+def test_product_reactivation_requires_an_active_category(client, admin_headers):
+    filial_id = _admin_filial_id(client, admin_headers)
+    department_id = _create_department(client, admin_headers)
+    category_id = _create_category(client, admin_headers, filial_id, department_id)
+    product_id = client.post(
+        f"/api/v1/catalog/products?filial_id={filial_id}",
+        json={"sku": _unique("SKU"), "name": "Produto categoria inativa", "category_id": category_id},
+        headers=admin_headers,
+    ).json()["id"]
+    url = f"/api/v1/catalog/products/{product_id}"
+
+    client.delete(url, headers=admin_headers)
+    assert client.delete(f"/api/v1/catalog/categories/{category_id}", headers=admin_headers).status_code == 200
+
+    blocked = client.patch(url, json={"status": "active"}, headers=admin_headers)
+    assert blocked.status_code == 400
+    assert "inactive" in blocked.json()["detail"]
+    assert client.get(url, headers=admin_headers).json()["status"] == "inactive"
+
+    # moving it to an active category in the same call is allowed
+    other_category = _create_category(client, admin_headers, filial_id, department_id)
+    moved = client.patch(url, json={"status": "active", "category_id": other_category}, headers=admin_headers)
+    assert moved.status_code == 200
+    assert moved.json()["status"] == "active" and moved.json()["category_id"] == other_category
+
+
 def test_product_read_embeds_current_price_cost_and_stock(client, admin_headers):
     filial_id = _admin_filial_id(client, admin_headers)
     department_id = _create_department(client, admin_headers)
